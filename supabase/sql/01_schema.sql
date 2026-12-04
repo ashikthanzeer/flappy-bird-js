@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS public.leaderboard_scores (
   CONSTRAINT leaderboard_scores_player_run_id_key UNIQUE (player_id, run_id)
 );
 
+
 -- Indexes for descending score (tie: earliest submission) and time-based queries
 CREATE INDEX IF NOT EXISTS idx_leaderboard_scores_score_created
   ON public.leaderboard_scores (score DESC, created_at ASC);

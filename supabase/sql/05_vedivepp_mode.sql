@@ -5,3 +5,4 @@ ALTER TABLE public.leaderboard_scores
 ALTER TABLE public.leaderboard_scores
   ADD CONSTRAINT leaderboard_scores_mode_check
   CHECK (mode IN ('classic', 'chaos', 'vedivepp'));
+
