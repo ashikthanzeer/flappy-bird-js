@@ -22,7 +22,7 @@
   let displayName = localStorage.getItem('lb_display_name') || '';
   let submissionStatus = 'idle';
   let currentMode = 'classic';
-  const topTenByMode = { classic: [], chaos: [] };
+  const topTenByMode = { classic: [], chaos: [], vedivepp: [] };
   let initPromise = null;
   let processingPromise = null;
   let requestVersion = 0;
@@ -30,7 +30,8 @@
   const runResults = new Map();
 
   function normalizeMode(mode) {
-    return mode === 'chaos' ? 'chaos' : 'classic';
+    if (mode === 'chaos' || mode === 'vedivepp') return mode;
+    return 'classic';
   }
 
   // Helper: safe name validation (same rules as server)
@@ -302,7 +303,7 @@
   function subscribeRealtime() {
     if (!supabase) return;
     if (realtimeChannel) {
-      try { supabase.removeChannel(realtimeChannel); } catch (e) {}
+      try { supabase.removeChannel(realtimeChannel); } catch (e) { }
       realtimeChannel = null;
     }
     try {
@@ -320,7 +321,7 @@
 
   function unsubscribeRealtime() {
     if (realtimeChannel && supabase) {
-      try { supabase.removeChannel(realtimeChannel); } catch (e) {}
+      try { supabase.removeChannel(realtimeChannel); } catch (e) { }
       realtimeChannel = null;
     }
   }

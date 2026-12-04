@@ -28,7 +28,7 @@ function createHarness(fetchHandler, options = {}) {
       on() { return this; },
       subscribe() { return this; }
     }),
-    removeChannel() {}
+    removeChannel() { }
   };
   const windowEvents = new Map();
   const window = {
@@ -46,7 +46,7 @@ function createHarness(fetchHandler, options = {}) {
     addEventListener(type, handler) {
       windowEvents.set(type, handler);
     },
-    dispatchEvent() {}
+    dispatchEvent() { }
   };
   const context = {
     window,
@@ -57,14 +57,14 @@ function createHarness(fetchHandler, options = {}) {
     },
     document: {
       readyState: 'loading',
-      addEventListener() {}
+      addEventListener() { }
     },
     navigator: { get onLine() { return online; } },
     CustomEvent: class CustomEvent {
       constructor(type, options) { this.type = type; this.detail = options?.detail; }
     },
     AbortController,
-    console: { warn() {}, error() {} },
+    console: { warn() { }, error() { } },
     setTimeout,
     clearTimeout,
     Math,
@@ -233,12 +233,14 @@ test('page exposes visible controls for opening the leaderboard and saving a dis
   assert.match(html, /id="lb-table-body"/);
   assert.match(html, /id="lb-tab-classic"/);
   assert.match(html, /id="lb-tab-chaos"/);
+  assert.match(html, /id="lb-tab-vedivepp"/);
 });
 
-test('classic and chaos leaderboards submit and fetch separate mode scores', async () => {
+test('classic, chaos, and vedivepp leaderboards submit and fetch separate mode scores', async () => {
   const harness = createHarness((url) => {
     if (url.endsWith('/submit-score')) return jsonResponse({ success: true, data: {} });
     if (url.includes('mode=chaos')) return jsonResponse({ data: [{ display_name: 'ChaosKing', score: 42, mode: 'chaos' }] });
+    if (url.includes('mode=vedivepp')) return jsonResponse({ data: [{ display_name: 'MajorAswin', score: 55, mode: 'vedivepp' }] });
     return jsonResponse({ data: [{ display_name: 'ClassicAce', score: 21, mode: 'classic' }] });
   });
   await harness.leaderboard.init();
@@ -247,22 +249,32 @@ test('classic and chaos leaderboards submit and fetch separate mode scores', asy
   const res = await harness.leaderboard.submitRun(42, chaosRunId, 'chaos');
   assert.equal(res.success, true);
 
-  const submitReq = harness.requests.find((entry) => entry.url.endsWith('/submit-score'));
-  assert.equal(JSON.parse(submitReq.options.body).mode, 'chaos');
+  const vediveppRunId = '77777777-7777-4777-8777-777777777777';
+  const resV = await harness.leaderboard.submitRun(55, vediveppRunId, 'vedivepp');
+  assert.equal(resV.success, true);
+
+  const submitReqs = harness.requests.filter((entry) => entry.url.endsWith('/submit-score'));
+  assert.deepEqual(submitReqs.map((entry) => JSON.parse(entry.options.body).mode), ['chaos', 'vedivepp']);
 
   await harness.leaderboard.setMode('chaos');
   assert.equal(harness.leaderboard.getMode(), 'chaos');
   assert.equal(harness.leaderboard.getTopTen()[0].display_name, 'ChaosKing');
+  await harness.leaderboard.setMode('vedivepp');
+  assert.equal(harness.leaderboard.getMode(), 'vedivepp');
+  assert.equal(harness.leaderboard.getTopTen()[0].display_name, 'MajorAswin');
   assert.equal(harness.leaderboard.getTopTen('classic')[0].display_name, 'ClassicAce');
 });
 
-test('SQL migration and Edge Functions enforce classic and chaos modes', () => {
+test('SQL migration and Edge Functions enforce classic, chaos, and vedivepp modes', () => {
   const migration = fs.readFileSync(path.join(__dirname, '..', 'supabase/sql/04_game_modes.sql'), 'utf8');
+  const vediveppMigration = fs.readFileSync(path.join(__dirname, '..', 'supabase/sql/05_vedivepp_mode.sql'), 'utf8');
   const getHandler = fs.readFileSync(path.join(__dirname, '..', 'supabase/functions/get-top10/index.ts'), 'utf8');
   const submitHandler = fs.readFileSync(path.join(__dirname, '..', 'supabase/functions/submit-score/index.ts'), 'utf8');
 
   assert.match(migration, /ADD COLUMN IF NOT EXISTS mode TEXT/i);
-  assert.match(migration, /CHECK \(mode IN \('classic', 'chaos'\)\)/i);
+  assert.match(vediveppMigration, /CHECK \(mode IN \('classic', 'chaos', 'vedivepp'\)\)/i);
   assert.match(getHandler, /\.eq\("mode",\s*rawMode\)/);
+  assert.match(getHandler, /vedivepp/);
   assert.match(submitHandler, /mode:\s*normalizedMode/);
+  assert.match(submitHandler, /vedivepp/);
 });

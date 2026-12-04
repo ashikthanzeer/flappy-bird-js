@@ -33,6 +33,11 @@ sprite.src = "./images/sprite.png";
 var faceImg = new Image();
 faceImg.src = "./images/face.png";
 
+var aswinFaceImg = new Image();
+aswinFaceImg.src = "./images/aswin_face.png";
+// Tight opaque bounding box of aswin_face.png (641x809) so head is centered & crisp
+var ASWIN_CROP = { x: 161, y: 52, w: 456, h: 609 };
+
 // ============================================================================
 // Self-Healing HTMLAudio Sound Manager (immune to mobile app-switch audio loss)
 // ============================================================================
@@ -48,7 +53,9 @@ var Sound = (function () {
     flap: 'audios/flap.wav',
     hit: 'audios/hit.wav',
     die: 'audios/die.wav',
-    start: 'audios/start.wav'
+    start: 'audios/start.wav',
+    aswin_flap: 'audios/aswin_flap.wav',
+    aswin_hit: 'audios/aswin_hit.wav'
   };
 
   function createAudio(name) {
@@ -69,11 +76,11 @@ var Sound = (function () {
       var el = players[name];
       if (!el || el.error || el.readyState === 0) {
         players[name] = createAudio(name);
-        try { players[name].load(); } catch (e) {}
+        try { players[name].load(); } catch (e) { }
       }
     });
     if (synthCtx && synthCtx.state !== 'running') {
-      try { synthCtx.close(); } catch (e) {}
+      try { synthCtx.close(); } catch (e) { }
       synthCtx = null;
     }
   }
@@ -84,7 +91,7 @@ var Sound = (function () {
       try { synthCtx = new AudioCtx(); } catch (e) { synthCtx = null; }
     }
     if (synthCtx && synthCtx.state === 'suspended') {
-      synthCtx.resume().catch(function () {});
+      synthCtx.resume().catch(function () { });
     }
   }
 
@@ -110,7 +117,7 @@ var Sound = (function () {
 
     // Only seek if metadata is loaded; never let InvalidStateError abort play()
     if (interrupt && el.readyState > 0) {
-      try { el.currentTime = 0; } catch (e) {}
+      try { el.currentTime = 0; } catch (e) { }
     }
 
     try {
@@ -122,8 +129,8 @@ var Sound = (function () {
           players[name] = fresh;
           try {
             var retry = fresh.play();
-            if (retry && typeof retry.catch === 'function') retry.catch(function () {});
-          } catch (e2) {}
+            if (retry && typeof retry.catch === 'function') retry.catch(function () { });
+          } catch (e2) { }
         });
       }
     } catch (e) {
@@ -131,8 +138,8 @@ var Sound = (function () {
       players[name] = fresh;
       try {
         var retry = fresh.play();
-        if (retry && typeof retry.catch === 'function') retry.catch(function () {});
-      } catch (e2) {}
+        if (retry && typeof retry.catch === 'function') retry.catch(function () { });
+      } catch (e2) { }
     }
   }
 
@@ -141,12 +148,12 @@ var Sound = (function () {
     try {
       if (!synthCtx || synthCtx.state === 'closed' || synthCtx.state === 'interrupted') {
         if (synthCtx) {
-          try { synthCtx.close(); } catch (e) {}
+          try { synthCtx.close(); } catch (e) { }
         }
         synthCtx = new AudioCtx();
       }
       if (synthCtx.state === 'suspended') {
-        synthCtx.resume().catch(function () {});
+        synthCtx.resume().catch(function () { });
       }
       if (synthCtx.state !== 'running') return;
       var now = synthCtx.currentTime;
@@ -161,16 +168,21 @@ var Sound = (function () {
       gain.connect(synthCtx.destination);
       osc.start(now);
       osc.stop(now + duration);
-    } catch (e) {}
+    } catch (e) { }
+  }
+
+  function stop(name) {
+    var el = players[name];
+    if (el && !el.paused) {
+      try { el.pause(); } catch (e) { }
+    }
+    if (el && el.readyState > 0) {
+      try { el.currentTime = 0; } catch (e) { }
+    }
   }
 
   function stopAll() {
-    Object.keys(files).forEach(function (name) {
-      var el = players[name];
-      if (el && !el.paused) {
-        try { el.pause(); } catch (e) {}
-      }
-    });
+    Object.keys(files).forEach(stop);
   }
 
   function setMuted(val) {
@@ -194,6 +206,7 @@ var Sound = (function () {
   return {
     unlock: unlock,
     play: play,
+    stop: stop,
     stopAll: stopAll,
     playTone: playTone,
     isMuted: function () { return muted; },
@@ -211,8 +224,14 @@ var state = {
   over: 2
 };
 
-var gameMode = localStorage.getItem('fb_mode') === 'chaos' ? 'chaos' : 'classic';
+var savedMode = localStorage.getItem('fb_mode');
+var gameMode = (savedMode === 'chaos' || savedMode === 'vedivepp') ? savedMode : 'classic';
 window.getGameMode = function () { return gameMode; };
+function getModeLabel(mode) {
+  if (mode === 'chaos') return 'Chaos+';
+  if (mode === 'vedivepp') return 'Vedivepp';
+  return 'Classic';
+}
 var gameOverAt = 0;
 var GAME_OVER_COOLDOWN_MS = 550;
 
@@ -241,26 +260,23 @@ var fx = {
 var perfectStreak = 0;
 var gameOverQuip = '';
 
-var QUIPS_LOW = [
-  'Gravity: 1, You: 0',
-  'Emotional damage',
-  'Bro blinked',
-  'Warmup run right?',
-  'Skill issue?'
+var QUIPS_BAD = [
+  'Ayyo',
+  'Ippo engane irikan',
+  'Moonjiyalle',
+  'Enthuvade ith',
+  'Nalla asal moonjal',
+  'Nee 3g'
 ];
-var QUIPS_MID = [
-  'Not bad, chief',
-  'Getting warmer!',
-  'Respectable flight',
-  'Clean moves!'
-];
-var QUIPS_HIGH = [
-  'Certified Legend',
-  'Main character energy',
-  'Unstoppable!',
-  'Built different'
+var QUIPS_GOOD = [
+  'Vishayam',
+  'Seen thanne',
+  'Nee kollaalo',
+  'Ohhh scnn',
+  'Nee oru killadi thanne'
 ];
 var PERFECT_CALLOUTS = ['CLEAN!', 'SHEESH!', 'PRO!', 'GODLIKE!'];
+var MILITARY_CALLOUTS = ['DIRECT HIT!', 'COMMANDO!', 'SNIPER!', 'VEDIVEPP!'];
 
 function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)];
@@ -368,8 +384,9 @@ var controlsHint = document.getElementById('controls-hint');
 
 function syncHUD() {
   if (modeBtn) {
-    modeBtn.textContent = gameMode === 'chaos' ? 'Chaos+' : 'Classic';
+    modeBtn.textContent = getModeLabel(gameMode);
     modeBtn.classList.toggle('chaos', gameMode === 'chaos');
+    modeBtn.classList.toggle('vedivepp', gameMode === 'vedivepp');
   }
   if (muteBtn) {
     muteBtn.textContent = Sound.isMuted() ? '🔇' : '🔊';
@@ -379,11 +396,15 @@ function syncHUD() {
   }
   if (controlsHint) {
     if (state.current === state.getReady) {
-      controlsHint.textContent = gameMode === 'chaos'
-        ? 'Chaos+: Moving pipes & power-ups! Tap to start'
-        : 'Tap anywhere or press Space to flap';
+      if (gameMode === 'chaos') {
+        controlsHint.textContent = 'Chaos+: Moving pipes & power-ups! Tap to start';
+      } else if (gameMode === 'vedivepp') {
+        controlsHint.textContent = 'Vedivepp: Military Ops! Tap to deploy';
+      } else {
+        controlsHint.textContent = 'Tap anywhere or press Space to flap';
+      }
     } else if (state.current === state.over) {
-      controlsHint.textContent = 'Tap anywhere to play again';
+      controlsHint.textContent = gameMode === 'vedivepp' ? 'Tap anywhere to redeploy' : 'Tap anywhere to play again';
     } else {
       controlsHint.textContent = '';
     }
@@ -420,9 +441,15 @@ function resetRun() {
 if (modeBtn) {
   modeBtn.addEventListener('click', function () {
     Sound.unlock();
-    gameMode = gameMode === 'classic' ? 'chaos' : 'classic';
+    var order = ['classic', 'chaos', 'vedivepp'];
+    var nextIdx = (order.indexOf(gameMode) + 1) % order.length;
+    gameMode = order[nextIdx];
     localStorage.setItem('fb_mode', gameMode);
-    Sound.playTone(gameMode === 'chaos' ? 520 : 380, gameMode === 'chaos' ? 780 : 300, 0.12, 'triangle', 0.12);
+    if (gameMode === 'vedivepp') {
+      Sound.playTone(260, 520, 0.14, 'square', 0.1);
+    } else {
+      Sound.playTone(gameMode === 'chaos' ? 520 : 380, gameMode === 'chaos' ? 780 : 300, 0.12, 'triangle', 0.12);
+    }
     resetRun();
   });
 }
@@ -437,10 +464,10 @@ if (muteBtn) {
 
 if (shareBtn) {
   shareBtn.addEventListener('click', function () {
-    var modeLabel = gameMode === 'chaos' ? 'Chaos+' : 'Classic';
+    var modeLabel = getModeLabel(gameMode);
     var text = 'I scored ' + score.value + ' in Kathikalle Umma Flappy (' + modeLabel + ' mode)! Best: ' + score.best + '. Beat my score!';
     if (navigator.share) {
-      navigator.share({ title: document.title, text: text, url: window.location.href }).catch(function () {});
+      navigator.share({ title: document.title, text: text, url: window.location.href }).catch(function () { });
     } else if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text + ' ' + window.location.href)
         .then(function () { showStatusToast('Score copied!', 'Paste it to challenge your friends'); })
@@ -492,6 +519,97 @@ document.getElementById('game-wrapper').addEventListener('pointerdown', function
 // ============================================================================
 // World Layers (Parallax BG, FG, Screens)
 // ============================================================================
+function drawMilitaryBackground(scrollX) {
+  // Distant hazy tactical mountains & watchtower silhouettes (parallax)
+  var span = 240;
+  var ox = scrollX % span;
+  if (ox > 0) ox -= span;
+
+  // Far mountain ridge
+  ctx.fillStyle = '#334029';
+  for (var x = ox; x < GAME_WIDTH + span; x += span) {
+    ctx.beginPath();
+    ctx.moveTo(x, GAME_HEIGHT - fg.h);
+    ctx.lineTo(x + 40, GAME_HEIGHT - fg.h - 95);
+    ctx.lineTo(x + 95, GAME_HEIGHT - fg.h - 55);
+    ctx.lineTo(x + 150, GAME_HEIGHT - fg.h - 115);
+    ctx.lineTo(x + 210, GAME_HEIGHT - fg.h - 65);
+    ctx.lineTo(x + span, GAME_HEIGHT - fg.h);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Midground bunker & radar watchtower silhouettes
+  ctx.fillStyle = '#25301d';
+  for (var x2 = ox * 1.4; x2 < GAME_WIDTH + span; x2 += span) {
+    var baseY = GAME_HEIGHT - fg.h;
+    // Low bunker dome
+    ctx.fillRect(x2 + 24, baseY - 26, 54, 26);
+    ctx.fillRect(x2 + 34, baseY - 34, 34, 8);
+    // Watchtower
+    ctx.fillRect(x2 + 165, baseY - 68, 6, 68);
+    ctx.fillRect(x2 + 183, baseY - 68, 6, 68);
+    ctx.fillRect(x2 + 160, baseY - 82, 34, 16);
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(x2 + 168, baseY - 76, 18, 4);
+    ctx.fillStyle = '#25301d';
+    // Radar dish mast
+    ctx.fillRect(x2 + 175, baseY - 94, 3, 12);
+    ctx.beginPath();
+    ctx.arc(x2 + 176, baseY - 96, 6, Math.PI * 0.2, Math.PI * 1.2);
+    ctx.strokeStyle = '#657a49';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Subtle drifting tactical smoke clouds
+  ctx.fillStyle = 'rgba(214, 211, 185, 0.14)';
+  for (var c = 0; c < 4; c++) {
+    var cx = ((ox * 0.6 + c * 95) % (GAME_WIDTH + 90) + (GAME_WIDTH + 90)) % (GAME_WIDTH + 90) - 45;
+    var cy = 65 + (c % 2) * 34;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+    ctx.arc(cx + 18, cy - 6, 16, 0, Math.PI * 2);
+    ctx.arc(cx + 34, cy + 2, 18, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawMilitaryGround(scrollX) {
+  var gy = GAME_HEIGHT - fg.h;
+  // Olive-drab top turf strip
+  ctx.fillStyle = '#4b5a28';
+  ctx.fillRect(0, gy, GAME_WIDTH, 14);
+  // Dark steel / sandbag trim line
+  ctx.fillStyle = '#232b16';
+  ctx.fillRect(0, gy, GAME_WIDTH, 3);
+  ctx.fillRect(0, gy + 13, GAME_WIDTH, 3);
+
+  // Military hazard chevron / sandbag pattern scrolling along top lip
+  var tileW = 28;
+  var offset = scrollX % tileW;
+  if (offset > 0) offset -= tileW;
+  for (var sx = offset; sx < GAME_WIDTH + tileW; sx += tileW) {
+    ctx.fillStyle = '#6b7b3e';
+    ctx.fillRect(sx + 2, gy + 4, 16, 7);
+    ctx.fillStyle = '#36421d';
+    ctx.fillRect(sx + 20, gy + 4, 6, 7);
+  }
+
+  // Mud / tactical earth base
+  ctx.fillStyle = '#3b3326';
+  ctx.fillRect(0, gy + 16, GAME_WIDTH, fg.h - 16);
+
+  // Tank-tread / camo dirt stripes scrolling
+  ctx.fillStyle = '#2e271d';
+  for (var tx = offset; tx < GAME_WIDTH + tileW; tx += tileW) {
+    ctx.fillRect(tx + 4, gy + 26, 14, 6);
+    ctx.fillRect(tx + 12, gy + 46, 16, 7);
+    ctx.fillRect(tx + 2, gy + 72, 18, 6);
+    ctx.fillRect(tx + 14, gy + 94, 12, 6);
+  }
+}
+
 var bg = {
   sX: 0,
   sY: 0,
@@ -500,6 +618,10 @@ var bg = {
   x: 0,
   y: GAME_HEIGHT - 226,
   draw: function () {
+    if (gameMode === 'vedivepp') {
+      drawMilitaryBackground(this.x);
+      return;
+    }
     ctx.drawImage(sprite, this.sX, this.sY, this.w, this.h, this.x, this.y, this.w, this.h);
     ctx.drawImage(sprite, this.sX, this.sY, this.w, this.h, this.x + this.w, this.y, this.w, this.h);
     ctx.drawImage(sprite, this.sX, this.sY, this.w, this.h, this.x + this.w * 2, this.y, this.w, this.h);
@@ -520,6 +642,10 @@ var fg = {
   x: 0,
   y: GAME_HEIGHT - 112,
   draw: function () {
+    if (gameMode === 'vedivepp') {
+      drawMilitaryGround(this.x);
+      return;
+    }
     ctx.drawImage(sprite, this.sX, this.sY, this.w, this.h, this.x, this.y, this.w, this.h);
     ctx.drawImage(sprite, this.sX, this.sY, this.w, this.h, this.x + this.w, this.y, this.w, this.h);
   },
@@ -567,8 +693,15 @@ function triggerGameOver(hitPipe) {
   gameOverAt = performance.now();
   fx.flashAlpha = 0.75;
   triggerShake(14, 5);
-  spawnParticles(bird.x, bird.y, 12, '#fde047', 2.6, 3);
-  Sound.play(hitPipe ? 'hit' : 'die');
+  spawnParticles(bird.x, bird.y, 12, gameMode === 'vedivepp' ? '#f97316' : '#fde047', 2.6, 3);
+  // Stop any playing flap audio before playing the mode's corresponding hit audio
+  Sound.stop('flap');
+  Sound.stop('aswin_flap');
+  if (gameMode === 'vedivepp') {
+    Sound.play('aswin_hit');
+  } else {
+    Sound.play(hitPipe ? 'hit' : 'die');
+  }
   finishRun(score.value);
   syncHUD();
 }
@@ -589,16 +722,14 @@ function finishRun(finalScore) {
   }
 
   if (isNewPB) {
-    gameOverQuip = 'NEW PERSONAL BEST!';
+    gameOverQuip = 'NEW PB! ' + pickRandom(QUIPS_GOOD);
   } else if (finalScore < 5) {
-    gameOverQuip = pickRandom(QUIPS_LOW);
-  } else if (finalScore < 15) {
-    gameOverQuip = pickRandom(QUIPS_MID);
+    gameOverQuip = pickRandom(QUIPS_BAD);
   } else {
-    gameOverQuip = pickRandom(QUIPS_HIGH);
+    gameOverQuip = pickRandom(QUIPS_GOOD);
   }
 
-  // Submit Personal Bests (> 0) to the active mode's leaderboard (Classic or Chaos+)
+  // Submit Personal Bests (> 0) to the active mode's leaderboard (Classic, Chaos+, or Vedivepp)
   if (!isNewPB) {
     return;
   }
@@ -612,7 +743,7 @@ function finishRun(finalScore) {
   localStorage.setItem("lb_last_run_id", runId);
 
   if (window.Leaderboard && typeof window.Leaderboard.submitRun === 'function') {
-    var modeLabel = gameMode === 'chaos' ? 'Chaos+' : 'Classic';
+    var modeLabel = getModeLabel(gameMode);
     window.Leaderboard.submitRun(finalScore, runId, gameMode).then(function (res) {
       var msg = 'New ' + modeLabel + ' PB submitted!';
       var sub = '';
@@ -659,6 +790,55 @@ function drawDealWithItShades(drawW, drawH) {
   ctx.fillRect(leftX + 4, eyeY + 2, 1.8, 1.8);
   ctx.fillRect(leftX + lensW + bridgeW + 1.5, eyeY, 2.2, 2);
   ctx.fillRect(leftX + lensW + bridgeW + 4, eyeY + 2, 1.8, 1.8);
+}
+
+function drawArmyCap(drawW, drawH, upgraded) {
+  var capBaseY = -drawH / 2 + 5;
+  var capW = drawW * 0.92;
+  var capH = 10;
+  ctx.save();
+
+  // Olive-drab tactical patrol cap crown
+  ctx.fillStyle = '#4b5a28';
+  ctx.strokeStyle = '#1f2912';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-capW * 0.5, capBaseY);
+  ctx.lineTo(-capW * 0.44, capBaseY - capH);
+  ctx.quadraticCurveTo(0, capBaseY - capH - 3, capW * 0.44, capBaseY - capH);
+  ctx.lineTo(capW * 0.5, capBaseY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Subtle camo blotches on cap
+  ctx.fillStyle = '#36421d';
+  ctx.fillRect(-capW * 0.34, capBaseY - capH + 2, 5, 4);
+  ctx.fillStyle = '#65743a';
+  ctx.fillRect(capW * 0.08, capBaseY - capH + 3, 5, 3);
+
+  // Dark olive visor / brim sticking forward (right)
+  ctx.fillStyle = '#263218';
+  ctx.beginPath();
+  ctx.moveTo(-capW * 0.52, capBaseY - 1);
+  ctx.lineTo(capW * 0.72, capBaseY - 1);
+  ctx.quadraticCurveTo(capW * 0.78, capBaseY + 2.5, capW * 0.52, capBaseY + 3.2);
+  ctx.lineTo(-capW * 0.48, capBaseY + 1.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Brass gold military star emblem on front of cap (brighter + extra stars when upgraded)
+  ctx.fillStyle = upgraded ? '#fde047' : '#d4af37';
+  ctx.beginPath();
+  ctx.arc(capW * 0.14, capBaseY - capH * 0.52, upgraded ? 2.4 : 1.8, 0, Math.PI * 2);
+  ctx.fill();
+  if (upgraded) {
+    ctx.beginPath();
+    ctx.arc(-capW * 0.12, capBaseY - capH * 0.52, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function drawCrown(drawW, drawH) {
@@ -758,21 +938,38 @@ var bird = {
     ctx.rotate(this.rotation);
     ctx.scale(this.scaleX, this.scaleY);
 
-    if (faceImg.complete && faceImg.naturalWidth > 0) {
+    var isVedivepp = gameMode === 'vedivepp';
+    var activeImg = isVedivepp ? aswinFaceImg : faceImg;
+
+    if (activeImg.complete && activeImg.naturalWidth > 0) {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       var drawH = this.h;
-      var drawW = drawH * (faceImg.naturalWidth / faceImg.naturalHeight);
-      ctx.drawImage(faceImg, -drawW / 2, -drawH / 2, drawW, drawH);
-
-      // Meme overlays (keep face identity completely intact)
-      var wearShades = score.value >= 10 || this.hasShield || perfectStreak >= 2;
-      var wearCrown = score.value >= 20 || (state.current === state.game && score.pbAnnounced);
-      if (wearShades && state.current !== state.over) {
-        drawDealWithItShades(drawW, drawH);
+      var drawW;
+      if (isVedivepp) {
+        drawW = drawH * (ASWIN_CROP.w / ASWIN_CROP.h);
+        ctx.drawImage(activeImg, ASWIN_CROP.x, ASWIN_CROP.y, ASWIN_CROP.w, ASWIN_CROP.h, -drawW / 2, -drawH / 2, drawW, drawH);
+      } else {
+        drawW = drawH * (activeImg.naturalWidth / activeImg.naturalHeight);
+        ctx.drawImage(activeImg, -drawW / 2, -drawH / 2, drawW, drawH);
       }
-      if (wearCrown) {
-        drawCrown(drawW, drawH);
+
+      // Meme / Military overlays (keep face identity completely intact)
+      if (isVedivepp) {
+        var wearCap = score.value >= 10 || perfectStreak >= 2 || (state.current === state.game && score.pbAnnounced);
+        var capUpgraded = score.value >= 20 || (state.current === state.game && score.pbAnnounced);
+        if (wearCap && state.current !== state.over) {
+          drawArmyCap(drawW, drawH, capUpgraded);
+        }
+      } else {
+        var wearShades = score.value >= 10 || this.hasShield || perfectStreak >= 2;
+        var wearCrown = score.value >= 20 || (state.current === state.game && score.pbAnnounced);
+        if (wearShades && state.current !== state.over) {
+          drawDealWithItShades(drawW, drawH);
+        }
+        if (wearCrown) {
+          drawCrown(drawW, drawH);
+        }
       }
       if (state.current === state.over) {
         drawDizzyOverlay(drawW, drawH);
@@ -846,9 +1043,14 @@ var bird = {
     this.scaleX = 1.12;
     this.scaleY = 0.88;
     if (!silent) {
-      Sound.play('flap', { interrupt: false });
+      Sound.play(gameMode === 'vedivepp' ? 'aswin_flap' : 'flap', { interrupt: false });
     }
-    spawnParticles(this.x - 10, this.y + 8, 4, 'rgba(255,255,255,0.85)', 1.4, 2.2);
+    if (gameMode === 'vedivepp') {
+      spawnParticles(this.x - 10, this.y + 8, 3, 'rgba(249, 115, 22, 0.9)', 1.7, 2.3);
+      spawnParticles(this.x - 12, this.y + 9, 3, 'rgba(180, 185, 165, 0.75)', 1.2, 2.6);
+    } else {
+      spawnParticles(this.x - 10, this.y + 8, 4, 'rgba(255,255,255,0.85)', 1.4, 2.2);
+    }
   }
 };
 
@@ -929,10 +1131,61 @@ var powerups = {
 // ============================================================================
 // Pipes (Instant Pass Scoring, Safe Backwards Loop, Chaos+ Moving Pipes)
 // ============================================================================
+function drawMilitaryPipe(x, y, w, h, isTop) {
+  ctx.save();
+  // Olive-drab armored column
+  ctx.fillStyle = '#4a5a2b';
+  ctx.fillRect(x, y, w, h);
+
+  // Shading highlight & shadow strips
+  ctx.fillStyle = '#607339';
+  ctx.fillRect(x + 4, y, 8, h);
+  ctx.fillStyle = '#333f1d';
+  ctx.fillRect(x + w - 10, y, 10, h);
+
+  // Subtle camo blocks along pillar
+  ctx.fillStyle = '#36431f';
+  for (var cy = y + 18; cy < y + h - 28; cy += 44) {
+    ctx.fillRect(x + 8, cy, 16, 12);
+    ctx.fillRect(x + 28, cy + 16, 14, 10);
+  }
+
+  // Dark steel outline
+  ctx.strokeStyle = '#1b2210';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, h);
+
+  // Armored bunker cap with yellow/black tactical hazard stripe
+  var capH = 22;
+  var capY = isTop ? (y + h - capH) : y;
+  ctx.fillStyle = '#394620';
+  ctx.fillRect(x - 3, capY, w + 6, capH);
+  ctx.strokeRect(x - 3, capY, w + 6, capH);
+
+  // Hazard stripe band
+  var stripeY = isTop ? (capY + 4) : (capY + capH - 10);
+  ctx.fillStyle = '#eab308';
+  ctx.fillRect(x - 1, stripeY, w + 2, 6);
+  ctx.fillStyle = '#1b2210';
+  for (var hx = x; hx < x + w; hx += 12) {
+    ctx.fillRect(hx, stripeY, 6, 6);
+  }
+
+  // Steel rivets
+  ctx.fillStyle = '#9ca3af';
+  var rivetY = isTop ? (capY + capH - 5) : (capY + 5);
+  ctx.fillRect(x + 2, rivetY, 3, 3);
+  ctx.fillRect(x + w - 5, rivetY, 3, 3);
+  ctx.restore();
+}
+
 function getCurrentSpeed() {
-  var base = gameMode === 'chaos'
-    ? Math.min(2.45, 1.6 + score.value * 0.025)
-    : gameConfig.pipeDx;
+  var base = gameConfig.pipeDx;
+  if (gameMode === 'chaos') {
+    base = Math.min(2.45, 1.6 + score.value * 0.025);
+  } else if (gameMode === 'vedivepp') {
+    base = Math.min(2.1, 1.45 + score.value * 0.018);
+  }
   if (fx.slowMoTimer > 0) base *= 0.55;
   return base;
 }
@@ -940,6 +1193,9 @@ function getCurrentSpeed() {
 function getCurrentGap() {
   if (gameMode === 'chaos') {
     return Math.max(118, 144 - score.value * 0.65);
+  }
+  if (gameMode === 'vedivepp') {
+    return Math.max(132, 152 - score.value * 0.45);
   }
   return gameConfig.gap;
 }
@@ -957,8 +1213,13 @@ var pipes = {
       var p = this.position[i];
       var topYpos = p.y;
       var bottomYPos = p.y + this.h + p.gap;
-      ctx.drawImage(sprite, this.top.sX, this.top.sY, this.w, this.h, p.x, topYpos, this.w, this.h);
-      ctx.drawImage(sprite, this.bottom.sX, this.bottom.sY, this.w, this.h, p.x, bottomYPos, this.w, this.h);
+      if (gameMode === 'vedivepp') {
+        drawMilitaryPipe(p.x, topYpos, this.w, this.h, true);
+        drawMilitaryPipe(p.x, bottomYPos, this.w, this.h, false);
+      } else {
+        ctx.drawImage(sprite, this.top.sX, this.top.sY, this.w, this.h, p.x, topYpos, this.w, this.h);
+        ctx.drawImage(sprite, this.bottom.sX, this.bottom.sY, this.w, this.h, p.x, bottomYPos, this.w, this.h);
+      }
     }
   },
   update: function (step, worldSpeed) {
@@ -1016,12 +1277,13 @@ var pipes = {
 
         if (isPerfect) {
           perfectStreak++;
-          var callout = PERFECT_CALLOUTS[Math.min(perfectStreak - 1, PERFECT_CALLOUTS.length - 1)];
+          var calloutList = gameMode === 'vedivepp' ? MILITARY_CALLOUTS : PERFECT_CALLOUTS;
+          var callout = calloutList[Math.min(perfectStreak - 1, calloutList.length - 1)];
           if (gameMode === 'chaos' && perfectStreak >= 2) {
             points = 2;
             callout = callout + ' +2';
           }
-          spawnPopup(bird.x + 14, bird.y - 22, callout, '#fde047');
+          spawnPopup(bird.x + 14, bird.y - 22, callout, gameMode === 'vedivepp' ? '#facc15' : '#fde047');
         } else {
           perfectStreak = 0;
         }
@@ -1074,11 +1336,11 @@ var pipes = {
 // ============================================================================
 var score = {
   readBest: function () {
-    var key = gameMode === 'chaos' ? 'best_chaos' : 'best';
+    var key = gameMode === 'chaos' ? 'best_chaos' : (gameMode === 'vedivepp' ? 'best_vedivepp' : 'best');
     return parseInt(localStorage.getItem(key), 10) || 0;
   },
   writeBest: function (val) {
-    var key = gameMode === 'chaos' ? 'best_chaos' : 'best';
+    var key = gameMode === 'chaos' ? 'best_chaos' : (gameMode === 'vedivepp' ? 'best_vedivepp' : 'best');
     localStorage.setItem(key, String(val));
   },
   best: 0,
@@ -1264,7 +1526,15 @@ function draw() {
     ctx.translate((Math.random() - 0.5) * 2 * mag, (Math.random() - 0.5) * 2 * mag);
   }
 
-  ctx.fillStyle = gameMode === 'chaos' ? '#5eaec9' : '#70c5ce';
+  if (gameMode === 'vedivepp') {
+    var skyGrad = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT - fg.h);
+    skyGrad.addColorStop(0, '#243020');
+    skyGrad.addColorStop(0.55, '#465836');
+    skyGrad.addColorStop(1, '#7c734e');
+    ctx.fillStyle = skyGrad;
+  } else {
+    ctx.fillStyle = gameMode === 'chaos' ? '#5eaec9' : '#70c5ce';
+  }
   ctx.fillRect(-10, -10, GAME_WIDTH + 20, GAME_HEIGHT + 20);
   bg.draw();
   pipes.draw();

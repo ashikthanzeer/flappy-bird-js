@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS public.leaderboard_scores (
   player_id UUID NOT NULL,
   display_name TEXT NOT NULL,
   score INTEGER NOT NULL,
-  mode TEXT NOT NULL DEFAULT 'classic' CHECK (mode IN ('classic', 'chaos')),
+  mode TEXT NOT NULL DEFAULT 'classic' CHECK (mode IN ('classic', 'chaos', 'vedivepp')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   run_id UUID NOT NULL,
   CONSTRAINT leaderboard_scores_player_run_id_key UNIQUE (player_id, run_id)
