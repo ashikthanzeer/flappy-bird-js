@@ -5,6 +5,7 @@ var GAME_WIDTH = 320;
 var GAME_HEIGHT = 480;
 var renderScale = Math.min(Math.max(window.devicePixelRatio || 1, 2), 4);
 
+
 var degree = Math.PI / 180;
 var animClock = 0;
 
