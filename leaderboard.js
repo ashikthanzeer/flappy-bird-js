@@ -22,7 +22,7 @@
   let displayName = localStorage.getItem('lb_display_name') || '';
   let submissionStatus = 'idle';
   let currentMode = 'classic';
-  const topTenByMode = { classic: [], chaos: [], vedivepp: [] };
+  const topTenByMode = { classic: [], chaos: [], vedivepp: [], aura: [] };
   let initPromise = null;
   let processingPromise = null;
   let requestVersion = 0;
@@ -30,7 +30,7 @@
   const runResults = new Map();
 
   function normalizeMode(mode) {
-    if (mode === 'chaos' || mode === 'vedivepp') return mode;
+    if (mode === 'chaos' || mode === 'vedivepp' || mode === 'aura') return mode;
     return 'classic';
   }
 

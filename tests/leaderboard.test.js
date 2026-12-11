@@ -234,13 +234,15 @@ test('page exposes visible controls for opening the leaderboard and saving a dis
   assert.match(html, /id="lb-tab-classic"/);
   assert.match(html, /id="lb-tab-chaos"/);
   assert.match(html, /id="lb-tab-vedivepp"/);
+  assert.match(html, /id="lb-tab-aura"/);
 });
 
-test('classic, chaos, and vedivepp leaderboards submit and fetch separate mode scores', async () => {
+test('classic, chaos, vedivepp, and aura leaderboards submit and fetch separate mode scores', async () => {
   const harness = createHarness((url) => {
     if (url.endsWith('/submit-score')) return jsonResponse({ success: true, data: {} });
     if (url.includes('mode=chaos')) return jsonResponse({ data: [{ display_name: 'ChaosKing', score: 42, mode: 'chaos' }] });
     if (url.includes('mode=vedivepp')) return jsonResponse({ data: [{ display_name: 'MajorAswin', score: 55, mode: 'vedivepp' }] });
+    if (url.includes('mode=aura')) return jsonResponse({ data: [{ display_name: 'ProfessorArmaan', score: 88, mode: 'aura' }] });
     return jsonResponse({ data: [{ display_name: 'ClassicAce', score: 21, mode: 'classic' }] });
   });
   await harness.leaderboard.init();
@@ -253,8 +255,12 @@ test('classic, chaos, and vedivepp leaderboards submit and fetch separate mode s
   const resV = await harness.leaderboard.submitRun(55, vediveppRunId, 'vedivepp');
   assert.equal(resV.success, true);
 
+  const auraRunId = '88888888-8888-4888-8888-888888888888';
+  const resA = await harness.leaderboard.submitRun(88, auraRunId, 'aura');
+  assert.equal(resA.success, true);
+
   const submitReqs = harness.requests.filter((entry) => entry.url.endsWith('/submit-score'));
-  assert.deepEqual(submitReqs.map((entry) => JSON.parse(entry.options.body).mode), ['chaos', 'vedivepp']);
+  assert.deepEqual(submitReqs.map((entry) => JSON.parse(entry.options.body).mode), ['chaos', 'vedivepp', 'aura']);
 
   await harness.leaderboard.setMode('chaos');
   assert.equal(harness.leaderboard.getMode(), 'chaos');
@@ -262,19 +268,26 @@ test('classic, chaos, and vedivepp leaderboards submit and fetch separate mode s
   await harness.leaderboard.setMode('vedivepp');
   assert.equal(harness.leaderboard.getMode(), 'vedivepp');
   assert.equal(harness.leaderboard.getTopTen()[0].display_name, 'MajorAswin');
+  await harness.leaderboard.setMode('aura');
+  assert.equal(harness.leaderboard.getMode(), 'aura');
+  assert.equal(harness.leaderboard.getTopTen()[0].display_name, 'ProfessorArmaan');
   assert.equal(harness.leaderboard.getTopTen('classic')[0].display_name, 'ClassicAce');
 });
 
-test('SQL migration and Edge Functions enforce classic, chaos, and vedivepp modes', () => {
+test('SQL migration and Edge Functions enforce classic, chaos, vedivepp, and aura modes', () => {
   const migration = fs.readFileSync(path.join(__dirname, '..', 'supabase/sql/04_game_modes.sql'), 'utf8');
   const vediveppMigration = fs.readFileSync(path.join(__dirname, '..', 'supabase/sql/05_vedivepp_mode.sql'), 'utf8');
+  const auraMigration = fs.readFileSync(path.join(__dirname, '..', 'supabase/sql/06_aura_mode.sql'), 'utf8');
   const getHandler = fs.readFileSync(path.join(__dirname, '..', 'supabase/functions/get-top10/index.ts'), 'utf8');
   const submitHandler = fs.readFileSync(path.join(__dirname, '..', 'supabase/functions/submit-score/index.ts'), 'utf8');
 
   assert.match(migration, /ADD COLUMN IF NOT EXISTS mode TEXT/i);
   assert.match(vediveppMigration, /CHECK \(mode IN \('classic', 'chaos', 'vedivepp'\)\)/i);
+  assert.match(auraMigration, /CHECK \(mode IN \('classic', 'chaos', 'vedivepp', 'aura'\)\)/i);
   assert.match(getHandler, /\.eq\("mode",\s*rawMode\)/);
   assert.match(getHandler, /vedivepp/);
+  assert.match(getHandler, /aura/);
   assert.match(submitHandler, /mode:\s*normalizedMode/);
   assert.match(submitHandler, /vedivepp/);
+  assert.match(submitHandler, /aura/);
 });

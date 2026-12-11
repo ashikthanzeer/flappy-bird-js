@@ -32,7 +32,7 @@ serve(async (req) => {
   try {
     const url = new URL(req.url);
     const rawMode = (url.searchParams.get("mode") || "classic").toLowerCase();
-    if (rawMode !== "classic" && rawMode !== "chaos" && rawMode !== "vedivepp") {
+    if (rawMode !== "classic" && rawMode !== "chaos" && rawMode !== "vedivepp" && rawMode !== "aura") {
       return jsonResponse({ error: "Invalid mode" }, 400);
     }
 

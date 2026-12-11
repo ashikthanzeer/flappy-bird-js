@@ -67,7 +67,7 @@ serve(async (req) => {
     }
     const { score, display_name, run_id, mode } = body as Record<string, unknown>;
     const normalizedMode = mode === undefined || mode === null ? "classic" : String(mode).toLowerCase();
-    if (normalizedMode !== "classic" && normalizedMode !== "chaos" && normalizedMode !== "vedivepp") {
+    if (normalizedMode !== "classic" && normalizedMode !== "chaos" && normalizedMode !== "vedivepp" && normalizedMode !== "aura") {
       return jsonResponse({ error: "Invalid mode" }, 400);
     }
 

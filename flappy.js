@@ -39,6 +39,11 @@ aswinFaceImg.src = "./images/aswin_face.png";
 // Tight opaque bounding box of aswin_face.png (641x809) so head is centered & crisp
 var ASWIN_CROP = { x: 161, y: 52, w: 456, h: 609 };
 
+var armaanFaceImg = new Image();
+armaanFaceImg.src = "./images/armaan.png";
+// Tight opaque bounding box of armaan.png (597x868) so head is centered & crisp
+var ARMAAN_CROP = { x: 16, y: 26, w: 571, h: 821 };
+
 // ============================================================================
 // Self-Healing HTMLAudio Sound Manager (immune to mobile app-switch audio loss)
 // ============================================================================
@@ -56,7 +61,9 @@ var Sound = (function () {
     die: 'audios/die.wav',
     start: 'audios/start.wav',
     aswin_flap: 'audios/aswin_flap.wav',
-    aswin_hit: 'audios/aswin_hit.wav'
+    aswin_hit: 'audios/aswin_hit.wav',
+    armaan_flap: 'audios/armaan_flap.wav',
+    armaan_hit: 'audios/armaan_hit.wav'
   };
 
   function createAudio(name) {
@@ -226,11 +233,12 @@ var state = {
 };
 
 var savedMode = localStorage.getItem('fb_mode');
-var gameMode = (savedMode === 'chaos' || savedMode === 'vedivepp') ? savedMode : 'classic';
+var gameMode = (savedMode === 'chaos' || savedMode === 'vedivepp' || savedMode === 'aura') ? savedMode : 'classic';
 window.getGameMode = function () { return gameMode; };
 function getModeLabel(mode) {
   if (mode === 'chaos') return 'Chaos+';
   if (mode === 'vedivepp') return 'Vedivepp';
+  if (mode === 'aura') return 'Aura';
   return 'Classic';
 }
 var gameOverAt = 0;
@@ -278,6 +286,7 @@ var QUIPS_GOOD = [
 ];
 var PERFECT_CALLOUTS = ['CLEAN!', 'SHEESH!', 'PRO!', 'GODLIKE!'];
 var MILITARY_CALLOUTS = ['DIRECT HIT!', 'COMMANDO!', 'SNIPER!', 'VEDIVEPP!'];
+var AURA_CALLOUTS = ['+1000 AURA!', 'BELLA CIAO!', 'VAULT CLEAN!', 'PURE AURA!'];
 
 function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)];
@@ -295,7 +304,31 @@ function spawnParticles(x, y, count, color, speed, size) {
       life: 1,
       decay: 0.025 + Math.random() * 0.025,
       color: color || '#fff',
-      size: size || (2 + Math.random() * 2.5)
+      size: size || (2 + Math.random() * 2.5),
+      shape: 'dot',
+      rot: 0,
+      vrot: 0
+    });
+  }
+}
+
+function spawnMoneyParticles(x, y, count, speed) {
+  for (var i = 0; i < count; i++) {
+    var angle = Math.random() * Math.PI * 2;
+    var mag = (0.45 + Math.random() * 0.95) * (speed || 2);
+    var isBill = Math.random() < 0.58;
+    fx.particles.push({
+      x: x,
+      y: y,
+      vx: Math.cos(angle) * mag,
+      vy: Math.sin(angle) * mag - 0.35,
+      life: 1,
+      decay: isBill ? (0.018 + Math.random() * 0.016) : (0.022 + Math.random() * 0.02),
+      color: isBill ? (Math.random() < 0.5 ? '#22c55e' : '#16a34a') : (Math.random() < 0.5 ? '#facc15' : '#fde047'),
+      size: isBill ? (3.5 + Math.random() * 1.5) : (2.6 + Math.random() * 1.2),
+      shape: isBill ? 'bill' : 'coin',
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 0.24
     });
   }
 }
@@ -388,6 +421,7 @@ function syncHUD() {
     modeBtn.textContent = getModeLabel(gameMode);
     modeBtn.classList.toggle('chaos', gameMode === 'chaos');
     modeBtn.classList.toggle('vedivepp', gameMode === 'vedivepp');
+    modeBtn.classList.toggle('aura', gameMode === 'aura');
   }
   if (muteBtn) {
     muteBtn.textContent = Sound.isMuted() ? '🔇' : '🔊';
@@ -401,11 +435,19 @@ function syncHUD() {
         controlsHint.textContent = 'Chaos+: Moving pipes & power-ups! Tap to start';
       } else if (gameMode === 'vedivepp') {
         controlsHint.textContent = 'Vedivepp: Military Ops! Tap to deploy';
+      } else if (gameMode === 'aura') {
+        controlsHint.textContent = 'Aura: Vault Heist! Grab cash & tap to breach';
       } else {
         controlsHint.textContent = 'Tap anywhere or press Space to flap';
       }
     } else if (state.current === state.over) {
-      controlsHint.textContent = gameMode === 'vedivepp' ? 'Tap anywhere to redeploy' : 'Tap anywhere to play again';
+      if (gameMode === 'vedivepp') {
+        controlsHint.textContent = 'Tap anywhere to redeploy';
+      } else if (gameMode === 'aura') {
+        controlsHint.textContent = 'Tap anywhere to run it back';
+      } else {
+        controlsHint.textContent = 'Tap anywhere to play again';
+      }
     } else {
       controlsHint.textContent = '';
     }
@@ -413,6 +455,10 @@ function syncHUD() {
 }
 
 function resetRun() {
+  Sound.stop('armaan_hit');
+  Sound.stop('armaan_flap');
+  Sound.stop('aswin_hit');
+  Sound.stop('aswin_flap');
   bird.y = 150;
   bird.speed = 0;
   bird.rotation = 0;
@@ -424,6 +470,7 @@ function resetRun() {
   pipes.spawnTimer = 0;
   pipes.spawnCount = 0;
   powerups.items = [];
+  auraLoot.items = [];
   fx.slowMoTimer = 0;
   fx.particles = [];
   fx.popups = [];
@@ -442,12 +489,15 @@ function resetRun() {
 if (modeBtn) {
   modeBtn.addEventListener('click', function () {
     Sound.unlock();
-    var order = ['classic', 'chaos', 'vedivepp'];
+    var order = ['classic', 'chaos', 'vedivepp', 'aura'];
     var nextIdx = (order.indexOf(gameMode) + 1) % order.length;
     gameMode = order[nextIdx];
     localStorage.setItem('fb_mode', gameMode);
     if (gameMode === 'vedivepp') {
       Sound.playTone(260, 520, 0.14, 'square', 0.1);
+    } else if (gameMode === 'aura') {
+      Sound.playTone(587, 880, 0.1, 'triangle', 0.12);
+      setTimeout(function () { Sound.playTone(880, 1175, 0.14, 'sine', 0.11); }, 65);
     } else {
       Sound.playTone(gameMode === 'chaos' ? 520 : 380, gameMode === 'chaos' ? 780 : 300, 0.12, 'triangle', 0.12);
     }
@@ -611,6 +661,181 @@ function drawMilitaryGround(scrollX) {
   }
 }
 
+function drawAuraBackground(scrollX) {
+  var baseY = GAME_HEIGHT - fg.h;
+  var span = 260;
+  var ox = scrollX % span;
+  if (ox > 0) ox -= span;
+
+  // Sweeping crimson & warm-gold vault security spotlight beams
+  ctx.save();
+  var sweep1 = Math.sin(animClock * 0.016) * 58;
+  var sweep2 = Math.cos(animClock * 0.013) * 64;
+  var beamGrad1 = ctx.createLinearGradient(40, baseY, 120 + sweep1, 0);
+  beamGrad1.addColorStop(0, 'rgba(220, 38, 38, 0.18)');
+  beamGrad1.addColorStop(1, 'rgba(220, 38, 38, 0)');
+  ctx.fillStyle = beamGrad1;
+  ctx.beginPath();
+  ctx.moveTo(26, baseY);
+  ctx.lineTo(54, baseY);
+  ctx.lineTo(155 + sweep1, 0);
+  ctx.lineTo(80 + sweep1, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  var beamGrad2 = ctx.createLinearGradient(GAME_WIDTH - 40, baseY, GAME_WIDTH - 115 + sweep2, 0);
+  beamGrad2.addColorStop(0, 'rgba(250, 204, 21, 0.12)');
+  beamGrad2.addColorStop(1, 'rgba(250, 204, 21, 0)');
+  ctx.fillStyle = beamGrad2;
+  ctx.beginPath();
+  ctx.moveTo(GAME_WIDTH - 52, baseY);
+  ctx.lineTo(GAME_WIDTH - 24, baseY);
+  ctx.lineTo(GAME_WIDTH - 75 + sweep2, 0);
+  ctx.lineTo(GAME_WIDTH - 155 + sweep2, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Far Royal Mint / Bank of Spain neoclassical silhouette & vaulted dome
+  for (var x = ox; x < GAME_WIDTH + span; x += span) {
+    // Bank facade base
+    ctx.fillStyle = '#240b14';
+    ctx.fillRect(x + 12, baseY - 108, 126, 108);
+
+    // Classical triangular pediment roof
+    ctx.beginPath();
+    ctx.moveTo(x + 4, baseY - 108);
+    ctx.lineTo(x + 75, baseY - 142);
+    ctx.lineTo(x + 146, baseY - 108);
+    ctx.closePath();
+    ctx.fillStyle = '#2e0f1a';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Neoclassical columns with warm gold-lit windows behind
+    for (var col = 0; col < 5; col++) {
+      var cx = x + 22 + col * 24;
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.14)';
+      ctx.fillRect(cx + 9, baseY - 94, 11, 20);
+      ctx.fillRect(cx + 9, baseY - 62, 11, 22);
+      ctx.fillStyle = '#381220';
+      ctx.fillRect(cx, baseY - 106, 8, 106);
+    }
+
+    // Giant circular armored Bank Vault Door silhouette
+    var vx = x + 202;
+    var vy = baseY - 66;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(vx, vy, 44, 0, Math.PI * 2);
+    ctx.fillStyle = '#1b0b12';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.28)';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(vx, vy, 31, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(220, 38, 38, 0.32)';
+    ctx.stroke();
+
+    // Vault spoked locking wheel
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.34)';
+    ctx.lineWidth = 2;
+    for (var sp = 0; sp < 6; sp++) {
+      var ang = (sp * Math.PI) / 3 + animClock * 0.004;
+      ctx.beginPath();
+      ctx.moveTo(vx, vy);
+      ctx.lineTo(vx + Math.cos(ang) * 20, vy + Math.sin(ang) * 20);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(vx, vy, 6, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.45)';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Drifting translucent heist banknotes & golden dust motes in upper vault air
+  ctx.save();
+  for (var b = 0; b < 6; b++) {
+    var bx = ((ox * 0.75 + b * 62) % (GAME_WIDTH + 60) + (GAME_WIDTH + 60)) % (GAME_WIDTH + 60) - 30;
+    var by = 48 + ((b * 43) % 130) + Math.sin(animClock * 0.03 + b * 1.4) * 6;
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(Math.sin(animClock * 0.025 + b) * 0.45);
+    ctx.fillStyle = b % 2 === 0 ? 'rgba(34, 197, 94, 0.16)' : 'rgba(250, 204, 21, 0.14)';
+    ctx.fillRect(-7, -3.5, 14, 7);
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.18)';
+    ctx.fillRect(-2, -3.5, 4, 7);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawAuraGround(scrollX) {
+  var gy = GAME_HEIGHT - fg.h;
+  // Brushed metallic gold vault floor trim + crimson heist carpet border
+  ctx.fillStyle = '#92400e';
+  ctx.fillRect(0, gy, GAME_WIDTH, 18);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(0, gy, GAME_WIDTH, 2.5);
+  ctx.fillStyle = '#7f1d1d';
+  ctx.fillRect(0, gy + 16, GAME_WIDTH, 5);
+  ctx.fillStyle = '#450a0a';
+  ctx.fillRect(0, gy + 21, GAME_WIDTH, 2);
+
+  // Scrolling loot ledge: gleaming gold bullion bars & banded green cash bundles
+  var tileW = 36;
+  var offset = scrollX % tileW;
+  if (offset > 0) offset -= tileW;
+  for (var sx = offset; sx < GAME_WIDTH + tileW; sx += tileW) {
+    // Stacked gold bullion bar
+    ctx.fillStyle = '#eab308';
+    ctx.beginPath();
+    ctx.moveTo(sx + 3, gy + 14);
+    ctx.lineTo(sx + 6, gy + 5);
+    ctx.lineTo(sx + 16, gy + 5);
+    ctx.lineTo(sx + 19, gy + 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(sx + 7, gy + 6, 8, 2);
+
+    // Banded green cash bundle
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(sx + 21, gy + 6, 12, 8);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(sx + 21, gy + 6, 12, 3);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(sx + 25.5, gy + 6, 3, 8);
+  }
+
+  // Polished dark obsidian vault marble floor
+  var floorGrad = ctx.createLinearGradient(0, gy + 23, 0, GAME_HEIGHT);
+  floorGrad.addColorStop(0, '#1a0c14');
+  floorGrad.addColorStop(1, '#0b060a');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, gy + 23, GAME_WIDTH, fg.h - 23);
+
+  // Subtle scrolling marble grid & diagonal golden glint streaks
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.1)';
+  ctx.lineWidth = 1;
+  for (var tx = offset; tx < GAME_WIDTH + tileW; tx += tileW) {
+    ctx.beginPath();
+    ctx.moveTo(tx + 8, gy + 24);
+    ctx.lineTo(tx - 14, GAME_HEIGHT);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(220, 38, 38, 0.14)';
+  ctx.fillRect(0, gy + 44, GAME_WIDTH, 2);
+  ctx.fillStyle = 'rgba(250, 204, 21, 0.08)';
+  ctx.fillRect(0, gy + 76, GAME_WIDTH, 2);
+}
+
 var bg = {
   sX: 0,
   sY: 0,
@@ -621,6 +846,10 @@ var bg = {
   draw: function () {
     if (gameMode === 'vedivepp') {
       drawMilitaryBackground(this.x);
+      return;
+    }
+    if (gameMode === 'aura') {
+      drawAuraBackground(this.x);
       return;
     }
     ctx.drawImage(sprite, this.sX, this.sY, this.w, this.h, this.x, this.y, this.w, this.h);
@@ -645,6 +874,10 @@ var fg = {
   draw: function () {
     if (gameMode === 'vedivepp') {
       drawMilitaryGround(this.x);
+      return;
+    }
+    if (gameMode === 'aura') {
+      drawAuraGround(this.x);
       return;
     }
     ctx.drawImage(sprite, this.sX, this.sY, this.w, this.h, this.x, this.y, this.w, this.h);
@@ -694,12 +927,20 @@ function triggerGameOver(hitPipe) {
   gameOverAt = performance.now();
   fx.flashAlpha = 0.75;
   triggerShake(14, 5);
-  spawnParticles(bird.x, bird.y, 12, gameMode === 'vedivepp' ? '#f97316' : '#fde047', 2.6, 3);
+  if (gameMode === 'aura') {
+    spawnMoneyParticles(bird.x, bird.y, 16, 2.8);
+    spawnParticles(bird.x, bird.y, 8, '#ef4444', 2.4, 2.6);
+  } else {
+    spawnParticles(bird.x, bird.y, 12, gameMode === 'vedivepp' ? '#f97316' : '#fde047', 2.6, 3);
+  }
   // Stop any playing flap audio before playing the mode's corresponding hit audio
   Sound.stop('flap');
   Sound.stop('aswin_flap');
+  Sound.stop('armaan_flap');
   if (gameMode === 'vedivepp') {
     Sound.play('aswin_hit');
+  } else if (gameMode === 'aura') {
+    Sound.play('armaan_hit');
   } else {
     Sound.play(hitPipe ? 'hit' : 'die');
   }
@@ -842,6 +1083,53 @@ function drawArmyCap(drawW, drawH, upgraded) {
   ctx.restore();
 }
 
+function drawHeistShades(drawW, drawH) {
+  var eyeY = -drawH * 0.08;
+  var shadeW = drawW * 0.78;
+  var lensW = shadeW * 0.42;
+  var lensH = drawH * 0.14;
+  var bridgeW = shadeW - lensW * 2;
+  var leftX = -shadeW / 2;
+
+  ctx.save();
+  // Dark crimson-tinted heist lenses
+  ctx.fillStyle = 'rgba(42, 6, 14, 0.9)';
+  ctx.fillRect(leftX, eyeY - lensH * 0.45, lensW, lensH);
+  ctx.fillRect(leftX + lensW + bridgeW, eyeY - lensH * 0.45, lensW, lensH);
+
+  // Luxury brushed-gold frame & nose bridge
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 1.25;
+  ctx.strokeRect(leftX, eyeY - lensH * 0.45, lensW, lensH);
+  ctx.strokeRect(leftX + lensW + bridgeW, eyeY - lensH * 0.45, lensW, lensH);
+  ctx.beginPath();
+  ctx.moveTo(leftX + lensW, eyeY - lensH * 0.25);
+  ctx.lineTo(leftX + lensW + bridgeW, eyeY - lensH * 0.25);
+  ctx.stroke();
+
+  // Crisp gold specular glint on lenses
+  ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
+  ctx.fillRect(leftX + 1.5, eyeY - lensH * 0.25, 2.2, 1.5);
+  ctx.fillRect(leftX + lensW + bridgeW + 1.5, eyeY - lensH * 0.25, 2.2, 1.5);
+  ctx.restore();
+}
+
+function drawAuraHaloCrown(drawW, drawH) {
+  var hover = Math.sin(animClock * 0.14) * 1.4;
+  var haloY = -drawH / 2 - 5 + hover;
+  ctx.save();
+  // Radiant golden Aura halo ring
+  ctx.beginPath();
+  ctx.ellipse(0, haloY, drawW * 0.46, 3.2, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = '#fde047';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.45)';
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawCrown(drawW, drawH) {
   var baseY = -drawH / 2 + 1;
   var cw = drawW * 0.62;
@@ -936,11 +1224,29 @@ var bird = {
       ctx.restore();
     }
 
+    // Dynamic golden Aura radial glow behind Armaan
+    var isAura = gameMode === 'aura';
+    if (isAura) {
+      ctx.save();
+      var auraPower = Math.min(1, 0.35 + score.value * 0.03 + perfectStreak * 0.12);
+      var auraPulse = 1 + Math.sin(animClock * 0.14) * 0.09;
+      var auraR = (22 + auraPower * 12) * auraPulse;
+      var auraGrad = ctx.createRadialGradient(0, 0, 5, 0, 0, auraR);
+      auraGrad.addColorStop(0, 'rgba(250, 204, 21, ' + (0.28 + auraPower * 0.32).toFixed(2) + ')');
+      auraGrad.addColorStop(0.55, 'rgba(220, 38, 38, ' + (0.14 + auraPower * 0.14).toFixed(2) + ')');
+      auraGrad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     ctx.rotate(this.rotation);
     ctx.scale(this.scaleX, this.scaleY);
 
     var isVedivepp = gameMode === 'vedivepp';
-    var activeImg = isVedivepp ? aswinFaceImg : faceImg;
+    var activeImg = isVedivepp ? aswinFaceImg : (isAura ? armaanFaceImg : faceImg);
 
     if (activeImg.complete && activeImg.naturalWidth > 0) {
       ctx.imageSmoothingEnabled = true;
@@ -950,17 +1256,29 @@ var bird = {
       if (isVedivepp) {
         drawW = drawH * (ASWIN_CROP.w / ASWIN_CROP.h);
         ctx.drawImage(activeImg, ASWIN_CROP.x, ASWIN_CROP.y, ASWIN_CROP.w, ASWIN_CROP.h, -drawW / 2, -drawH / 2, drawW, drawH);
+      } else if (isAura) {
+        drawW = drawH * (ARMAAN_CROP.w / ARMAAN_CROP.h);
+        ctx.drawImage(activeImg, ARMAAN_CROP.x, ARMAAN_CROP.y, ARMAAN_CROP.w, ARMAAN_CROP.h, -drawW / 2, -drawH / 2, drawW, drawH);
       } else {
         drawW = drawH * (activeImg.naturalWidth / activeImg.naturalHeight);
         ctx.drawImage(activeImg, -drawW / 2, -drawH / 2, drawW, drawH);
       }
 
-      // Meme / Military overlays (keep face identity completely intact)
+      // Meme / Military / Aura overlays (keep face identity completely intact)
       if (isVedivepp) {
         var wearCap = score.value >= 10 || perfectStreak >= 2 || (state.current === state.game && score.pbAnnounced);
         var capUpgraded = score.value >= 20 || (state.current === state.game && score.pbAnnounced);
         if (wearCap && state.current !== state.over) {
           drawArmyCap(drawW, drawH, capUpgraded);
+        }
+      } else if (isAura) {
+        var wearHeistShades = score.value >= 5 || perfectStreak >= 2 || (state.current === state.game && score.pbAnnounced);
+        var wearAuraHalo = score.value >= 15 || (state.current === state.game && score.pbAnnounced);
+        if (wearHeistShades && state.current !== state.over) {
+          drawHeistShades(drawW, drawH);
+        }
+        if (wearAuraHalo && state.current !== state.over) {
+          drawAuraHaloCrown(drawW, drawH);
         }
       } else {
         var wearShades = score.value >= 10 || this.hasShield || perfectStreak >= 2;
@@ -1013,8 +1331,10 @@ var bird = {
         : Math.min(90 * degree, (this.speed / 7) * 90 * degree);
       this.rotation += (targetRot - this.rotation) * Math.min(1, 0.18 * step);
 
-      // Subtle sparkle trail when wearing crown / on streak
-      if ((score.value >= 20 || perfectStreak >= 2) && Math.random() < 0.25 * step) {
+      // Subtle sparkle trail when wearing crown / Aura glow / on streak
+      if (gameMode === 'aura' && (score.value >= 5 || perfectStreak >= 2) && Math.random() < 0.28 * step) {
+        spawnParticles(this.x - 10, this.y + 4, 1, score.value >= 15 ? '#fde047' : '#facc15', 0.8, 2);
+      } else if ((score.value >= 20 || perfectStreak >= 2) && Math.random() < 0.25 * step) {
         spawnParticles(this.x - 10, this.y + 4, 1, score.value >= 20 ? '#fde047' : '#f472b6', 0.8, 2);
       }
 
@@ -1044,11 +1364,14 @@ var bird = {
     this.scaleX = 1.12;
     this.scaleY = 0.88;
     if (!silent) {
-      Sound.play(gameMode === 'vedivepp' ? 'aswin_flap' : 'flap', { interrupt: false });
+      var flapKey = gameMode === 'vedivepp' ? 'aswin_flap' : (gameMode === 'aura' ? 'armaan_flap' : 'flap');
+      Sound.play(flapKey, { interrupt: false });
     }
     if (gameMode === 'vedivepp') {
       spawnParticles(this.x - 10, this.y + 8, 3, 'rgba(249, 115, 22, 0.9)', 1.7, 2.3);
       spawnParticles(this.x - 12, this.y + 9, 3, 'rgba(180, 185, 165, 0.75)', 1.2, 2.6);
+    } else if (gameMode === 'aura') {
+      spawnMoneyParticles(this.x - 10, this.y + 8, 5, 1.65);
     } else {
       spawnParticles(this.x - 10, this.y + 8, 4, 'rgba(255,255,255,0.85)', 1.4, 2.2);
     }
@@ -1130,8 +1453,198 @@ var powerups = {
 };
 
 // ============================================================================
+// Aura Cash Grab Collectibles (Floating Cash Bundles & Gold Coins)
+// ============================================================================
+function checkLivePersonalBest() {
+  if (!score.pbAnnounced && score.best > 0 && score.value > score.best) {
+    score.pbAnnounced = true;
+    spawnPopup(GAME_WIDTH / 2, 82, 'NEW PB!', '#4ade80');
+    if (gameMode === 'aura') {
+      spawnMoneyParticles(bird.x, bird.y, 14, 2.4);
+    } else {
+      spawnParticles(bird.x, bird.y, 14, '#fde047', 2.4, 2.5);
+    }
+    Sound.playTone(587, 880, 0.16, 'triangle', 0.12);
+  }
+}
+
+var auraLoot = {
+  items: [],
+  spawn: function (x, y) {
+    var type = Math.random() < 0.55 ? 'cash' : 'gold';
+    this.items.push({
+      x: x,
+      y: y,
+      baseY: y,
+      type: type,
+      radius: 13,
+      phase: Math.random() * Math.PI * 2
+    });
+  },
+  update: function (step, worldSpeed) {
+    if (state.current !== state.game || gameMode !== 'aura') return;
+    for (var i = this.items.length - 1; i >= 0; i--) {
+      var item = this.items[i];
+      item.x -= worldSpeed * step;
+      item.y = item.baseY + Math.sin(animClock * 0.11 + item.phase) * 6;
+
+      var dx = bird.x - item.x;
+      var dy = bird.y - item.y;
+      if (dx * dx + dy * dy <= (bird.radius + item.radius) * (bird.radius + item.radius)) {
+        score.value += 1;
+        fx.scorePop = 1;
+        // Crisp double-note cash chime (Web Audio so it never interrupts armaan_flap)
+        Sound.playTone(988, 1318, 0.08, 'triangle', 0.13);
+        setTimeout(function () { Sound.playTone(1318, 1976, 0.15, 'sine', 0.13); }, 55);
+        spawnMoneyParticles(item.x, item.y, 10, 2.3);
+        if (item.type === 'cash') {
+          spawnPopup(item.x, item.y - 16, '+$1 AURA!', '#4ade80');
+        } else {
+          spawnPopup(item.x, item.y - 16, 'GOLD +1!', '#fde047');
+        }
+        checkLivePersonalBest();
+        this.items.splice(i, 1);
+        continue;
+      }
+
+      if (item.x + item.radius < -10) {
+        this.items.splice(i, 1);
+      }
+    }
+  },
+  draw: function () {
+    if (gameMode !== 'aura') return;
+    for (var i = 0; i < this.items.length; i++) {
+      var item = this.items[i];
+      ctx.save();
+      ctx.translate(item.x, item.y);
+
+      // Soft golden/emerald glow behind loot so it pops against dark vault
+      var pulse = 1 + Math.sin(animClock * 0.15 + item.phase) * 0.1;
+      var glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 18 * pulse);
+      if (item.type === 'cash') {
+        glow.addColorStop(0, 'rgba(74, 222, 128, 0.48)');
+        glow.addColorStop(1, 'rgba(74, 222, 128, 0)');
+      } else {
+        glow.addColorStop(0, 'rgba(250, 204, 21, 0.55)');
+        glow.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      }
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (item.type === 'cash') {
+        // Banded green Cash Bundle
+        ctx.rotate(Math.sin(animClock * 0.08 + item.phase) * 0.18);
+        ctx.fillStyle = '#15803d';
+        ctx.strokeStyle = '#052e16';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(-10, -5, 20, 12);
+        ctx.strokeRect(-10, -5, 20, 12);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(-10, -7, 20, 10);
+        ctx.strokeRect(-10, -7, 20, 10);
+        // Gold currency strap
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(-3.2, -7, 6.4, 14);
+        ctx.fillStyle = '#14532d';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('$', 0, -1.5);
+      } else {
+        // Spinning gleaming Gold Coin
+        var spinScale = 0.55 + Math.abs(Math.cos(animClock * 0.09 + item.phase)) * 0.45;
+        ctx.scale(spinScale, 1);
+        ctx.beginPath();
+        ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#eab308';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#fef08a';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#facc15';
+        ctx.fill();
+
+        ctx.fillStyle = '#92400e';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('$', 0, 0.5);
+      }
+
+      ctx.restore();
+    }
+  }
+};
+
+// ============================================================================
 // Pipes (Instant Pass Scoring, Safe Backwards Loop, Chaos+ Moving Pipes)
 // ============================================================================
+function drawAuraPipe(x, y, w, h, isTop) {
+  ctx.save();
+  // Armored obsidian-crimson vault pillar
+  ctx.fillStyle = '#2d0c17';
+  ctx.fillRect(x, y, w, h);
+
+  // Metallic crimson highlight & deep obsidian shadow strips
+  ctx.fillStyle = '#4c1425';
+  ctx.fillRect(x + 4, y, 8, h);
+  ctx.fillStyle = '#18060c';
+  ctx.fillRect(x + w - 10, y, 10, h);
+
+  // Stacked gold bullion bar inlays along the vault shaft
+  for (var cy = y + 20; cy < y + h - 30; cy += 36) {
+    ctx.fillStyle = '#ca8a04';
+    ctx.fillRect(x + 9, cy, w - 18, 12);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(x + 11, cy + 2, w - 22, 4);
+    ctx.strokeStyle = '#713f12';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 9, cy, w - 18, 12);
+  }
+
+  // Dark brushed-steel border with subtle gold pinstripe
+  ctx.strokeStyle = '#14050a';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, h);
+
+  // Vault-door armored cap
+  var capH = 24;
+  var capY = isTop ? (y + h - capH) : y;
+  ctx.fillStyle = '#1f0911';
+  ctx.fillRect(x - 3, capY, w + 6, capH);
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x - 3, capY, w + 6, capH);
+
+  // Crimson Money Heist security band inside cap
+  var bandY = isTop ? (capY + 5) : (capY + capH - 13);
+  ctx.fillStyle = '#991b1b';
+  ctx.fillRect(x - 1, bandY, w + 2, 8);
+
+  // Centered gold currency seal
+  ctx.fillStyle = '#fef08a';
+  ctx.font = 'bold 9px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('$', x + w / 2, bandY + 4.5);
+
+  // Blinking red vault laser security LEDs on corners
+  var ledPulse = 0.55 + 0.45 * Math.sin(animClock * 0.16 + x * 0.05);
+  var ledY = isTop ? (capY + capH - 5) : (capY + 5);
+  ctx.fillStyle = 'rgba(239, 68, 68, ' + ledPulse.toFixed(2) + ')';
+  ctx.beginPath();
+  ctx.arc(x + 3, ledY, 2.2, 0, Math.PI * 2);
+  ctx.arc(x + w - 3, ledY, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawMilitaryPipe(x, y, w, h, isTop) {
   ctx.save();
   // Olive-drab armored column
@@ -1186,6 +1699,8 @@ function getCurrentSpeed() {
     base = Math.min(2.45, 1.6 + score.value * 0.025);
   } else if (gameMode === 'vedivepp') {
     base = Math.min(2.1, 1.45 + score.value * 0.018);
+  } else if (gameMode === 'aura') {
+    base = Math.min(2.2, 1.48 + score.value * 0.015);
   }
   if (fx.slowMoTimer > 0) base *= 0.55;
   return base;
@@ -1197,6 +1712,9 @@ function getCurrentGap() {
   }
   if (gameMode === 'vedivepp') {
     return Math.max(132, 152 - score.value * 0.45);
+  }
+  if (gameMode === 'aura') {
+    return Math.max(130, 152 - score.value * 0.35);
   }
   return gameConfig.gap;
 }
@@ -1217,6 +1735,9 @@ var pipes = {
       if (gameMode === 'vedivepp') {
         drawMilitaryPipe(p.x, topYpos, this.w, this.h, true);
         drawMilitaryPipe(p.x, bottomYPos, this.w, this.h, false);
+      } else if (gameMode === 'aura') {
+        drawAuraPipe(p.x, topYpos, this.w, this.h, true);
+        drawAuraPipe(p.x, bottomYPos, this.w, this.h, false);
       } else {
         ctx.drawImage(sprite, this.top.sX, this.top.sY, this.w, this.h, p.x, topYpos, this.w, this.h);
         ctx.drawImage(sprite, this.bottom.sX, this.bottom.sY, this.w, this.h, p.x, bottomYPos, this.w, this.h);
@@ -1254,6 +1775,13 @@ var pipes = {
         var gapCenterY = baseY + this.h + gap / 2;
         powerups.spawn(pipe.x + this.w / 2, gapCenterY);
       }
+
+      // Spawn Aura Cash Grab collectible (risk-reward offset within the gap)
+      if (gameMode === 'aura' && Math.random() < 0.55) {
+        var auraGapCenter = baseY + this.h + gap / 2;
+        var offsetY = (Math.random() - 0.5) * (gap * 0.44);
+        auraLoot.spawn(pipe.x + this.w / 2, auraGapCenter + offsetY);
+      }
     }
 
     for (var i = this.position.length - 1; i >= 0; i--) {
@@ -1278,7 +1806,9 @@ var pipes = {
 
         if (isPerfect) {
           perfectStreak++;
-          var calloutList = gameMode === 'vedivepp' ? MILITARY_CALLOUTS : PERFECT_CALLOUTS;
+          var calloutList = gameMode === 'vedivepp'
+            ? MILITARY_CALLOUTS
+            : (gameMode === 'aura' ? AURA_CALLOUTS : PERFECT_CALLOUTS);
           var callout = calloutList[Math.min(perfectStreak - 1, calloutList.length - 1)];
           if (gameMode === 'chaos' && perfectStreak >= 2) {
             points = 2;
@@ -1294,12 +1824,7 @@ var pipes = {
         Sound.play('score', { rate: isPerfect ? Math.min(1.25, 1 + perfectStreak * 0.05) : 1 });
 
         // Live Personal Best celebration!
-        if (!score.pbAnnounced && score.best > 0 && score.value > score.best) {
-          score.pbAnnounced = true;
-          spawnPopup(GAME_WIDTH / 2, 82, 'NEW PB!', '#4ade80');
-          spawnParticles(bird.x, bird.y, 14, '#fde047', 2.4, 2.5);
-          Sound.playTone(587, 880, 0.16, 'triangle', 0.12);
-        }
+        checkLivePersonalBest();
       }
 
       // Collision detection
@@ -1337,11 +1862,11 @@ var pipes = {
 // ============================================================================
 var score = {
   readBest: function () {
-    var key = gameMode === 'chaos' ? 'best_chaos' : (gameMode === 'vedivepp' ? 'best_vedivepp' : 'best');
+    var key = gameMode === 'chaos' ? 'best_chaos' : (gameMode === 'vedivepp' ? 'best_vedivepp' : (gameMode === 'aura' ? 'best_aura' : 'best'));
     return parseInt(localStorage.getItem(key), 10) || 0;
   },
   writeBest: function (val) {
-    var key = gameMode === 'chaos' ? 'best_chaos' : (gameMode === 'vedivepp' ? 'best_vedivepp' : 'best');
+    var key = gameMode === 'chaos' ? 'best_chaos' : (gameMode === 'vedivepp' ? 'best_vedivepp' : (gameMode === 'aura' ? 'best_aura' : 'best'));
     localStorage.setItem(key, String(val));
   },
   best: 0,
@@ -1443,7 +1968,8 @@ function updateFX(step) {
     var pt = fx.particles[i];
     pt.x += pt.vx * step;
     pt.y += pt.vy * step;
-    pt.vy += 0.04 * step;
+    pt.vy += (pt.shape === 'bill' ? 0.025 : 0.04) * step;
+    if (pt.vrot) pt.rot += pt.vrot * step;
     pt.life -= pt.decay * step;
     if (pt.life <= 0) fx.particles.splice(i, 1);
   }
@@ -1470,10 +1996,29 @@ function drawFX() {
     var pt = fx.particles[i];
     ctx.save();
     ctx.globalAlpha = Math.max(0, pt.life);
-    ctx.fillStyle = pt.color;
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-    ctx.fill();
+    if (pt.shape === 'bill') {
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.rot || 0);
+      var bw = pt.size * 2.1;
+      var bh = pt.size * 1.15;
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
+      ctx.fillStyle = '#bbf7d0';
+      ctx.fillRect(-bw * 0.16, -bh / 2, bw * 0.32, bh);
+    } else if (pt.shape === 'coin') {
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.rot || 0);
+      var rx = Math.max(0.8, pt.size * Math.abs(Math.cos((pt.rot || 0) * 1.5)));
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, pt.size, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -1512,6 +2057,7 @@ function update(step) {
   bg.update(step, worldSpeed);
   pipes.update(step, worldSpeed);
   powerups.update(step, worldSpeed);
+  auraLoot.update(step, worldSpeed);
   fg.update(step, worldSpeed);
   bird.update(step);
   updateFX(step);
@@ -1533,6 +2079,12 @@ function draw() {
     skyGrad.addColorStop(0.55, '#465836');
     skyGrad.addColorStop(1, '#7c734e');
     ctx.fillStyle = skyGrad;
+  } else if (gameMode === 'aura') {
+    var auraSky = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT - fg.h);
+    auraSky.addColorStop(0, '#0b0811');
+    auraSky.addColorStop(0.52, '#2b0916');
+    auraSky.addColorStop(1, '#611222');
+    ctx.fillStyle = auraSky;
   } else {
     ctx.fillStyle = gameMode === 'chaos' ? '#5eaec9' : '#70c5ce';
   }
@@ -1540,6 +2092,7 @@ function draw() {
   bg.draw();
   pipes.draw();
   powerups.draw();
+  auraLoot.draw();
   fg.draw();
   bird.draw();
   getReady.draw();

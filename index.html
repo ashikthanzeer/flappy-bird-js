@@ -105,6 +105,13 @@
             box-shadow: 0 0 12px rgba(234, 179, 8, 0.45);
         }
 
+        #mode-toggle.aura {
+            background: linear-gradient(135deg, #991b1b, #1c1917);
+            border-color: #facc15;
+            color: #fef08a;
+            box-shadow: 0 0 14px rgba(250, 204, 21, 0.5);
+        }
+
         #mute-toggle {
             min-width: 40px;
             padding: 0 8px;
@@ -230,7 +237,7 @@
 
         #lb-tabs {
             display: flex;
-            gap: 8px;
+            gap: 6px;
             margin-bottom: 12px;
             width: 100%;
             max-width: 360px;
@@ -239,11 +246,12 @@
         .lb-tab {
             flex: 1;
             min-height: 38px;
+            padding: 0 4px;
             border-radius: 8px;
             border: 1px solid rgba(255, 255, 255, 0.25);
             background: rgba(255, 255, 255, 0.08);
             color: rgba(255, 255, 255, 0.8);
-            font-size: 13px;
+            font-size: 12px;
             font-weight: 700;
             cursor: pointer;
             transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
@@ -265,6 +273,13 @@
             background: linear-gradient(135deg, #4b5d2a, #263218);
             border-color: #eab308;
             color: #fef08a;
+        }
+
+        .lb-tab.active[data-mode="aura"] {
+            background: linear-gradient(135deg, #991b1b, #1c1917);
+            border-color: #facc15;
+            color: #fef08a;
+            box-shadow: 0 0 10px rgba(250, 204, 21, 0.35);
         }
 
         #lb-name-row {
@@ -417,6 +432,11 @@
                 font-size: 20px;
             }
 
+            .lb-tab {
+                font-size: 11px;
+                padding: 0 2px;
+            }
+
             #lb-table {
                 font-size: 13px;
             }
@@ -451,6 +471,8 @@
                     aria-selected="false">Chaos+</button>
                 <button id="lb-tab-vedivepp" class="lb-tab" data-mode="vedivepp" type="button" role="tab"
                     aria-selected="false">Vedivepp</button>
+                <button id="lb-tab-aura" class="lb-tab" data-mode="aura" type="button" role="tab"
+                    aria-selected="false">Aura</button>
             </div>
             <div id="lb-name-row">
                 <input type="text" id="lb-name-input" placeholder="Your name (max 20 chars)" aria-label="Display name"
@@ -492,6 +514,7 @@
         const lbTabClassic = document.getElementById('lb-tab-classic');
         const lbTabChaos = document.getElementById('lb-tab-chaos');
         const lbTabVedivepp = document.getElementById('lb-tab-vedivepp');
+        const lbTabAura = document.getElementById('lb-tab-aura');
         const lbNameInput = document.getElementById('lb-name-input');
         const lbSaveBtn = document.getElementById('lb-save-name');
         const lbIdentity = document.getElementById('lb-identity');
@@ -543,7 +566,7 @@
         }
 
         function syncLeaderboardTabs(mode) {
-            const active = (mode === 'chaos' || mode === 'vedivepp') ? mode : 'classic';
+            const active = (mode === 'chaos' || mode === 'vedivepp' || mode === 'aura') ? mode : 'classic';
             if (lbTabClassic) {
                 lbTabClassic.classList.toggle('active', active === 'classic');
                 lbTabClassic.setAttribute('aria-selected', String(active === 'classic'));
@@ -556,8 +579,12 @@
                 lbTabVedivepp.classList.toggle('active', active === 'vedivepp');
                 lbTabVedivepp.setAttribute('aria-selected', String(active === 'vedivepp'));
             }
+            if (lbTabAura) {
+                lbTabAura.classList.toggle('active', active === 'aura');
+                lbTabAura.setAttribute('aria-selected', String(active === 'aura'));
+            }
             if (lbSubtitle) {
-                const label = active === 'chaos' ? 'Chaos+' : (active === 'vedivepp' ? 'Vedivepp' : 'Classic');
+                const label = active === 'chaos' ? 'Chaos+' : (active === 'vedivepp' ? 'Vedivepp' : (active === 'aura' ? 'Aura' : 'Classic'));
                 lbSubtitle.textContent = `Top 10 ${label} scores`;
             }
         }
@@ -589,6 +616,12 @@
             lbTabVedivepp.addEventListener('click', () => {
                 syncLeaderboardTabs('vedivepp');
                 if (window.Leaderboard) window.Leaderboard.setMode('vedivepp');
+            });
+        }
+        if (lbTabAura) {
+            lbTabAura.addEventListener('click', () => {
+                syncLeaderboardTabs('aura');
+                if (window.Leaderboard) window.Leaderboard.setMode('aura');
             });
         }
 
