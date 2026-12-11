@@ -43,6 +43,83 @@ var armaanFaceImg = new Image();
 armaanFaceImg.src = "./images/armaan.png";
 // Tight opaque bounding box of armaan.png (597x868) so head is centered & crisp
 var ARMAAN_CROP = { x: 16, y: 26, w: 571, h: 821 };
+var armaanTonedCanvas = null;
+
+function buildArmaanTonedCanvas() {
+  if (!armaanFaceImg.complete || armaanFaceImg.naturalWidth <= 0) return null;
+  var outH = 208;
+  var outW = Math.round(outH * (ARMAAN_CROP.w / ARMAAN_CROP.h));
+  var off = document.createElement('canvas');
+  off.width = outW;
+  off.height = outH;
+  var octx = off.getContext('2d');
+  if (!octx) return null;
+
+  octx.imageSmoothingEnabled = true;
+  octx.imageSmoothingQuality = 'high';
+  octx.drawImage(
+    armaanFaceImg,
+    ARMAAN_CROP.x, ARMAAN_CROP.y, ARMAAN_CROP.w, ARMAAN_CROP.h,
+    0, 0, outW, outH
+  );
+
+  // Warm crimson-gold vault color grade + white cutout de-fringe (runs once on load)
+  try {
+    var imgData = octx.getImageData(0, 0, outW, outH);
+    var d = imgData.data;
+    for (var i = 0; i < d.length; i += 4) {
+      var a = d[i + 3];
+      if (a === 0) continue;
+      var r = d[i];
+      var g = d[i + 1];
+      var b = d[i + 2];
+
+      // Remove bright cutout matte fringe around hair/jaw against dark vault sky
+      if (a < 235) {
+        var matte = (235 - a) / 235;
+        r = Math.max(0, r - matte * 75);
+        g = Math.max(0, g - matte * 85);
+        b = Math.max(0, b - matte * 90);
+        a = Math.round(a * (0.65 + 0.35 * (a / 235)));
+      }
+
+      // Subtle warm golden-amber exposure & contrast adjustment for dark vault lighting
+      var tr = ((r - 128) * 1.09 + 122) * 0.96 + 8;
+      var tg = ((g - 128) * 1.07 + 118) * 0.90 + 2;
+      var tb = ((b - 128) * 1.05 + 114) * 0.80 + 3;
+
+      // Gentle lower-face crimson ambient bounce
+      var py = ((i >> 2) / outW) / outH;
+      if (py > 0.55) {
+        var bounce = ((py - 0.55) / 0.45) * 0.14;
+        tr = tr * (1 - bounce) + 150 * bounce;
+        tg = tg * (1 - bounce) + 28 * bounce;
+        tb = tb * (1 - bounce) + 46 * bounce;
+      }
+
+      d[i] = tr < 0 ? 0 : (tr > 255 ? 255 : tr);
+      d[i + 1] = tg < 0 ? 0 : (tg > 255 ? 255 : tg);
+      d[i + 2] = tb < 0 ? 0 : (tb > 255 ? 255 : tb);
+      d[i + 3] = a;
+    }
+    octx.putImageData(imgData, 0, 0);
+  } catch (e) {
+    // Fallback for file:// origins where pixel reads are restricted: warm source-atop tint
+    octx.globalCompositeOperation = 'source-atop';
+    var tintGrad = octx.createLinearGradient(0, 0, 0, outH);
+    tintGrad.addColorStop(0, 'rgba(217, 119, 6, 0.14)');
+    tintGrad.addColorStop(1, 'rgba(127, 29, 29, 0.22)');
+    octx.fillStyle = tintGrad;
+    octx.fillRect(0, 0, outW, outH);
+    octx.globalCompositeOperation = 'source-over';
+  }
+
+  return off;
+}
+
+armaanFaceImg.onload = function () {
+  armaanTonedCanvas = buildArmaanTonedCanvas();
+};
 
 // ============================================================================
 // Self-Healing HTMLAudio Sound Manager (immune to mobile app-switch audio loss)
@@ -1084,33 +1161,44 @@ function drawArmyCap(drawW, drawH, upgraded) {
 }
 
 function drawHeistShades(drawW, drawH) {
-  var eyeY = -drawH * 0.08;
-  var shadeW = drawW * 0.78;
-  var lensW = shadeW * 0.42;
-  var lensH = drawH * 0.14;
+  // Aligned to Armaan's actual eyes in ARMAAN_CROP (slight natural head tilt & nose center)
+  var centerX = -drawW * 0.02;
+  var eyeY = drawH * 0.055;
+  var shadeW = drawW * 0.72;
+  var lensW = shadeW * 0.43;
+  var lensH = drawH * 0.115;
   var bridgeW = shadeW - lensW * 2;
   var leftX = -shadeW / 2;
 
   ctx.save();
-  // Dark crimson-tinted heist lenses
-  ctx.fillStyle = 'rgba(42, 6, 14, 0.9)';
-  ctx.fillRect(leftX, eyeY - lensH * 0.45, lensW, lensH);
-  ctx.fillRect(leftX + lensW + bridgeW, eyeY - lensH * 0.45, lensW, lensH);
+  ctx.translate(centerX, eyeY);
+  ctx.rotate(-0.04);
 
-  // Luxury brushed-gold frame & nose bridge
+  // Dark crimson-tinted heist lenses
+  ctx.fillStyle = 'rgba(36, 5, 13, 0.9)';
+  ctx.fillRect(leftX, -lensH / 2, lensW, lensH);
+  ctx.fillRect(leftX + lensW + bridgeW, -lensH / 2, lensW, lensH);
+
+  // Luxury brushed-gold frame, nose bridge & thin temple arms
   ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 1.25;
-  ctx.strokeRect(leftX, eyeY - lensH * 0.45, lensW, lensH);
-  ctx.strokeRect(leftX + lensW + bridgeW, eyeY - lensH * 0.45, lensW, lensH);
+  ctx.lineWidth = 1.15;
+  ctx.strokeRect(leftX, -lensH / 2, lensW, lensH);
+  ctx.strokeRect(leftX + lensW + bridgeW, -lensH / 2, lensW, lensH);
   ctx.beginPath();
-  ctx.moveTo(leftX + lensW, eyeY - lensH * 0.25);
-  ctx.lineTo(leftX + lensW + bridgeW, eyeY - lensH * 0.25);
+  // Nose bridge
+  ctx.moveTo(leftX + lensW, -lensH * 0.15);
+  ctx.lineTo(leftX + lensW + bridgeW, -lensH * 0.15);
+  // Temple arms toward ears
+  ctx.moveTo(leftX, -lensH * 0.18);
+  ctx.lineTo(leftX - drawW * 0.055, -lensH * 0.18);
+  ctx.moveTo(leftX + shadeW, -lensH * 0.18);
+  ctx.lineTo(leftX + shadeW + drawW * 0.055, -lensH * 0.18);
   ctx.stroke();
 
   // Crisp gold specular glint on lenses
   ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
-  ctx.fillRect(leftX + 1.5, eyeY - lensH * 0.25, 2.2, 1.5);
-  ctx.fillRect(leftX + lensW + bridgeW + 1.5, eyeY - lensH * 0.25, 2.2, 1.5);
+  ctx.fillRect(leftX + 1.2, -lensH * 0.28, 2, 1.3);
+  ctx.fillRect(leftX + lensW + bridgeW + 1.2, -lensH * 0.28, 2, 1.3);
   ctx.restore();
 }
 
@@ -1258,7 +1346,14 @@ var bird = {
         ctx.drawImage(activeImg, ASWIN_CROP.x, ASWIN_CROP.y, ASWIN_CROP.w, ASWIN_CROP.h, -drawW / 2, -drawH / 2, drawW, drawH);
       } else if (isAura) {
         drawW = drawH * (ARMAAN_CROP.w / ARMAAN_CROP.h);
-        ctx.drawImage(activeImg, ARMAAN_CROP.x, ARMAAN_CROP.y, ARMAAN_CROP.w, ARMAAN_CROP.h, -drawW / 2, -drawH / 2, drawW, drawH);
+        if (!armaanTonedCanvas) {
+          armaanTonedCanvas = buildArmaanTonedCanvas();
+        }
+        if (armaanTonedCanvas) {
+          ctx.drawImage(armaanTonedCanvas, -drawW / 2, -drawH / 2, drawW, drawH);
+        } else {
+          ctx.drawImage(activeImg, ARMAAN_CROP.x, ARMAAN_CROP.y, ARMAAN_CROP.w, ARMAAN_CROP.h, -drawW / 2, -drawH / 2, drawW, drawH);
+        }
       } else {
         drawW = drawH * (activeImg.naturalWidth / activeImg.naturalHeight);
         ctx.drawImage(activeImg, -drawW / 2, -drawH / 2, drawW, drawH);
